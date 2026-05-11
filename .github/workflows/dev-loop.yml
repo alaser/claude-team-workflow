@@ -1,0 +1,52 @@
+name: dev-loop
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: "Task ID, e.g. T-123"
+        required: true
+        type: string
+      branch:
+        description: "Branch to work on (default: agent/<task_id>)"
+        required: false
+        type: string
+
+jobs:
+  dev:
+    runs-on: [self-hosted, agent-runner]
+    timeout-minutes: 360
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch || format('agent/{0}', inputs.task_id) }}
+          fetch-depth: 0
+
+      - name: Run dev runner
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TASK_ID: ${{ inputs.task_id }}
+        run: ./.agent/runners/dev-runner "$TASK_ID"
+
+      - name: Upload dev report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dev-report-${{ inputs.task_id }}-${{ github.run_id }}
+          path: .agent/scratch/
+          if-no-files-found: warn
+
+      - name: Open or update PR
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet origin/main...HEAD; then
+            echo "No commits vs main — skipping PR step."
+            exit 0
+          fi
+          gh pr create --fill --draft --label agent-dev 2>/dev/null \
+            || gh pr edit --add-label agent-dev

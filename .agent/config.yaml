@@ -1,0 +1,10 @@
+# Local config for the agent dispatch system.
+# Read by the /cloud-dev skill.
+# Safe to commit — nothing here is secret.
+
+# Name of the Codespace registered as the agent-runner.
+# Find via: gh codespace list
+codespace_name: TODO_SET_ME
+
+# Default branch the agent works off of.
+default_branch: main

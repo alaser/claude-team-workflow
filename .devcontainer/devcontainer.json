@@ -1,0 +1,22 @@
+{
+  "name": "agent-runner",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "secrets": {
+    "ANTHROPIC_API_KEY": {
+      "description": "Claude API key — used by .agent/runners/dev-runner"
+    },
+    "RUNNER_REG_PAT": {
+      "description": "Fine-grained PAT, repo-scoped, Administration: Read & Write — used to register this Codespace as a self-hosted Actions runner"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup-runner.sh",
+  "postStartCommand": "bash .devcontainer/setup-runner.sh",
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb",
+    "storage": "32gb"
+  }
+}

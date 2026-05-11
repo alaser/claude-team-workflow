@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Dev Agent runner — invoked by .github/workflows/dev-loop.yml.
+# v0: hello-world. Assembles the prompt and writes it to scratch for inspection.
+#     No Claude call yet. Validates the seam: dispatch -> workflow -> runner -> artifact.
+# v1: add `claude -p "$PROMPT"` and the commit/push.
+# v2: replace this entire file with a Python loop (plan -> edit -> test -> iterate).
+set -euo pipefail
+
+TASK_ID="${1:?usage: dev-runner <TASK_ID>}"
+SCRATCH=".agent/scratch"
+mkdir -p "$SCRATCH"
+
+shopt -s nullglob
+TASK_FILES=( .agent/tasks/${TASK_ID}.*.yaml )
+if [[ ${#TASK_FILES[@]} -ne 1 ]]; then
+  echo "ERROR: expected exactly one .agent/tasks/${TASK_ID}.*.yaml, found ${#TASK_FILES[@]}" >&2
+  exit 1
+fi
+TASK_FILE="${TASK_FILES[0]}"
+
+GLOBAL_PROMPT=".agent/prompts/dev-prompt.global.md"
+TASK_PROMPT=".agent/prompts/dev-prompt.${TASK_ID}.md"
+
+{
+  cat "$GLOBAL_PROMPT"
+  if [[ -f "$TASK_PROMPT" ]]; then
+    printf '\n\n## Task-specific guidance\n\n'
+    cat "$TASK_PROMPT"
+  fi
+  printf '\n\n## Task\n\n'
+  cat "$TASK_FILE"
+} > "$SCRATCH/assembled-prompt.txt"
+
+{
+  echo "# Dev report — $TASK_ID"
+  echo
+  echo "Run timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  echo "Runner version: v0 (hello-world, no Claude call)"
+  echo "Task file: $TASK_FILE"
+  echo "Assembled prompt: $SCRATCH/assembled-prompt.txt ($(wc -c < "$SCRATCH/assembled-prompt.txt") bytes)"
+  echo
+  echo "## Next"
+  echo "v1 will pipe assembled-prompt.txt to \`claude -p\`, capture the result,"
+  echo "and commit/push any working-tree changes."
+} > "$SCRATCH/dev-report.md"
+
+echo "v0 hello-world complete. Report at $SCRATCH/dev-report.md"
