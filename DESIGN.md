@@ -9,7 +9,7 @@ Offload Dev Agent work from local Claude sessions to a hosted environment, so th
 
 ## Approach
 
-Local skill `/dispatch-dev` reads an `.agent/tasks/<TASK_ID>.*.yaml` task that has reached `design_approved`, pushes the working branch, and triggers a GitHub Actions workflow. The workflow runs on a **Codespace registered as a self-hosted Actions runner** (label `agent-runner`). The workflow invokes a single runner script which produces commits on the branch and a `dev-report.md` artifact. Local Review Agent picks up the resulting PR.
+Local skill `/cloud-dev` reads an `.agent/tasks/<TASK_ID>.*.yaml` task that has reached `design_approved`, pushes the working branch, and triggers a GitHub Actions workflow. The workflow runs on a **Codespace registered as a self-hosted Actions runner** (label `agent-runner`). The workflow invokes a single runner script which produces commits on the branch and a `dev-report.md` artifact. Local Review Agent picks up the resulting PR.
 
 The architecture is built around a **runner seam**: the GitHub workflow YAML and the local skill never call Claude directly. They call `./.agent/runners/dev-runner` and pass a task ID. v1's runner is ~30 lines of bash that makes a single Claude call. v2 replaces that one file with a Python loop that runs tests, feeds failures back, and iterates — without changing the workflow, the skill, or the output contract.
 
@@ -39,9 +39,9 @@ Trade accepted: one Codespace runs one job at a time. Parallel task dev requires
   setup-runner.sh                 # registers Codespace as self-hosted runner
 .github/workflows/
   dev-loop.yml
-.claude/skills/
-  dispatch-dev.md                 # local skill, fires the workflow
 ```
+
+The `/cloud-dev` skill lives at `~/.claude/skills/cloud-dev.md` (user-global), not in the repo — it's bound to the architecture pattern, not to any project's content, so a single copy serves every project that adopts this scaffold.
 
 ### `.devcontainer/devcontainer.json`
 
@@ -143,7 +143,7 @@ git push origin HEAD
 
 This split is the architect's tuning knob: they shape what the Dev Agent sees per task without bloating the YAML schema.
 
-### `/dispatch-dev` skill (local)
+### `/cloud-dev` skill (user-global)
 
 1. Read `.agent/tasks/<TASK_ID>.*.yaml`. Refuse if `state != design_approved`.
 2. Create or fast-forward branch `agent/<TASK_ID>` off `main`, push.
@@ -191,7 +191,7 @@ The seam holds because:
 
 1. ~~**Runner registration token storage.**~~ **Resolved**: fine-grained PAT stored as Codespace secret `RUNNER_REG_PAT`, scoped to this repo with `Administration: Read & Write`. Migration to GitHub App is a single-file change (`setup-runner.sh`); triggers to switch — second user, second repo, security review, or PAT-rotation fatigue.
 2. ~~**Branch policy on re-dispatch.**~~ **Resolved**: same `agent/<TASK_ID>` branch, additional commits per re-dispatch, PR squash-merges to a single clean commit on main. Force-push to clean up mid-flight is forbidden (preserves the iteration log). Iteration history lives in PR commit log (until merge), Actions run logs (~90d), and per-run `dev-report.md` artifacts. Trigger to switch to `attempt-N` branches: regular need to compare attempts forensically (e.g., A/B prompt experiments).
-3. ~~**Keep-alive strategy.**~~ **Resolved**: wake-then-dispatch from the local skill. Actions has no auto-wake — a queued job with no online runner just waits. The `/dispatch-dev` skill calls `POST /user/codespaces/{name}/start`, polls until `Available`, then fires `workflow run`. ~30s cold overhead, near-zero if already warm. Rejected: bumping idle timeout (wastes compute), external heartbeat (overkill). Trigger to add heartbeat: scheduled/unattended dispatches.
+3. ~~**Keep-alive strategy.**~~ **Resolved**: wake-then-dispatch from the local skill. Actions has no auto-wake — a queued job with no online runner just waits. The `/cloud-dev` skill calls `POST /user/codespaces/{name}/start`, polls until `Available`, then fires `workflow run`. ~30s cold overhead, near-zero if already warm. Rejected: bumping idle timeout (wastes compute), external heartbeat (overkill). Trigger to add heartbeat: scheduled/unattended dispatches.
 4. ~~**Concurrency.**~~ **Resolved**: serial. One Codespace, one job; concurrent dispatches queue in Actions. Acceptable because tasks are minutes long and serial order matches a single-developer mental model. Upgrade path: register N Codespaces under the `agent-runner` label; Actions distributes. Trigger to switch: 3+ tasks regularly queued, task durations creeping past ~30min, or multiple humans driving the workflow.
 
 ## Non-goals (v1)
